@@ -2715,7 +2715,7 @@ RENDER.dataset = function(){
    <div class="note">A sample of the loaded feed for on-screen inspection; the full file is analysed by the pipeline.</div>`;
 };
 
-function loadPayload(p){ window.__DATA_MODE=(p===BAKED_PAYLOAD)?'reference':'uploaded'; window.__P=p;
+function loadPayload(p){ window.__DATA_MODE=(typeof BAKED_PAYLOAD!=='undefined')?((p===BAKED_PAYLOAD)?'reference':'uploaded'):((p&&p.data_mode)||'reference'); window.__P=p;
   try{ if(window.APF_AGENTS){ APF_AGENTS.refresh(p); APF_AGENTS.act('Payload loaded \u2014 all blocks assembled', { idle:true }); } }catch(e){} PAYLOAD=p; REPORT=p.report; GRAPH=p.graph; ALERTS=p.alerts; TYPO=p.typologies; INTEL=p.intelligence; BENCH=p.benchmark; FUNNEL=p.funnel; RLAB=p.rule_lab; MLAB=p.model_lab; ENT=p.entities; RTIME=p.realtime; FB=p.feedback; DATASET=p.dataset; MSTACK=p.model_stack; PLATFORM=p.platform; GOV=p.governance; OPS=p.operations; AML=p.screening; EVAL=p.evaluation; CTRL=p.controls; CRULES=p.custom_rules; STATE.trailAcct=null; boot(); }
 
 /* ===== APF UX layer (client-side; additive) ===== */
@@ -3324,8 +3324,18 @@ window.APF_UX = (function(){
 })();
 
 window.__APF_UPLOAD__ = true;
-fetch('/api/payload').then(r=>{if(!r.ok)throw new Error('no data');return r.json();}).then(loadPayload)
-  .catch(()=>{document.getElementById('view-overview').classList.add('active');document.getElementById('view-overview').innerHTML='<div class="empty"><div class="big">&#9888;</div>No dataset loaded. Start the server with a CSV, or use <b>Upload data</b>.</div>';});
+// Show the real reason the data did not load: the server's own message if it sent one,
+// a connection message if the request never reached it, otherwise the HTTP status.
+fetch('/api/payload').then(async r=>{
+    if(!r.ok){ let m=''; try{ m=(await r.json()).error||''; }catch(_){}
+      throw new Error(m || ('The server could not return the data (HTTP '+r.status+'). Check the service logs.')); }
+    return r.json(); }).then(loadPayload)
+  .catch(e=>{ const v=document.getElementById('view-overview'); v.classList.add('active');
+    const net=['Failed to fetch','Load failed','NetworkError when attempting to fetch resource.'];
+    const reached = e && e.message && net.indexOf(e.message)<0;
+    v.innerHTML='<div class="empty"><div class="big">&#9888;</div><div class="apf-why"></div></div>';
+    v.querySelector('.apf-why').textContent = reached ? e.message
+      : 'Could not reach the server. If you are using the Cloud Run proxy, check it is still running, then refresh this page.'; });
 document.getElementById('fileInput').addEventListener('change', async e=>{
   const f=e.target.files[0]; if(!f) return;
   document.getElementById('view-'+STATE.view).innerHTML='<div class="empty">Ingesting &amp; analysing '+f.name+'&hellip;</div>';

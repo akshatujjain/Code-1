@@ -15,6 +15,12 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+
+# Fail the BUILD - not the running container - if the engine is missing or a package is broken.
+# The usual cause is running "docker build" from the wrong folder.
+RUN python -c "import fraud_engine, intelligence, model, web_payload, rule_lab, feature_store, advanced_model, model_lab, feedback, entity_resolution, realtime, model_stack, streaming, model_governance, operations, screening, evaluation, control_framework, canonical_schema, schema_mapper, rule_spec, showcase" \
+ || (echo "BUILD STOPPED: the engine modules are not in this folder. Run docker build from inside payments-fraud-agent - the folder that contains fraud_engine.py." && exit 1)
+
 # the engine writes entity_store.json and rule_overrides.json to its working directory
 RUN chown -R appuser:appuser /app
 USER appuser

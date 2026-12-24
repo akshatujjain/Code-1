@@ -253,17 +253,45 @@ def _payload_cached():
         if _PAYLOAD["built_for"] != _PAYLOAD["version"] or _PAYLOAD["data"] is None:
             v = _PAYLOAD["version"]
             data = _payload()
+            data["data_mode"] = "reference" if STATE.get("is_demo") else "uploaded"   # tells the page which label to show
             if v == _PAYLOAD["version"]:   # still the current dataset
                 _PAYLOAD.update(data=data, built_for=v)
             return data
         return _PAYLOAD["data"]
 
 
+def _no_data_message():
+    if os.environ.get("PFA_ALLOW_UPLOAD", "1") != "1":
+        return ("No data loaded, and uploads are disabled on this deployment. "
+                "The dataset is loaded at start-up from PFA_CSV.")
+    return "No data loaded. Start the server with a CSV, or upload one."
+
+
+def _ls(path):
+    try:
+        return ", ".join(sorted(os.listdir(path))[:20]) or "(empty)"
+    except Exception as e:  # noqa: BLE001
+        return f"(cannot list: {e.__class__.__name__})"
+
+
 _default = os.environ.get("PFA_CSV", "transactions.csv")
 if os.path.exists(_default):
     _load(_default)
+    import sys as _sys
+    print(f"[startup] dataset loaded from {_default}: {len(STATE['df']):,} transactions", file=_sys.stderr, flush=True)
     if os.environ.get("PFA_PRECOMPUTE", "1") == "1":
         _payload_cached()              # warm the cache at start-up so the first user doesn't wait
+elif "PFA_CSV" in os.environ:
+    # A deployment that names its dataset must not start without it. Fail loudly, so the deploy reports
+    # the problem and the logs show what the container can see, instead of serving an empty dashboard.
+    import sys as _sys
+    _parent = os.path.dirname(_default) or "."
+    _grand = os.path.dirname(_parent) or "/"
+    _msg = (f"[startup] PFA_CSV={_default} was not found. {_parent} contains: {_ls(_parent)}. "
+            f"{_grand} contains: {_ls(_grand)}. Upload the extract to the bucket path in EXTRACT_OBJECT "
+            "(./deploy/02_data_bucket.sh path/to/extract.csv), then restart the service.")
+    print(_msg, file=_sys.stderr, flush=True)
+    raise SystemExit(_msg)
 
 
 @app.route("/")
@@ -274,21 +302,21 @@ def index():
 @app.route("/api/payload")
 def api_payload():
     if STATE["report"] is None:
-        return jsonify({"error": "No data loaded."}), 400
+        return jsonify({"error": _no_data_message()}), 400
     return jsonify(_payload_cached())
 
 
 @app.route("/api/report")
 def api_report():
     if STATE["report"] is None:
-        return jsonify({"error": "No data loaded."}), 400
+        return jsonify({"error": _no_data_message()}), 400
     return jsonify(STATE["report"])
 
 
 @app.route("/api/account/<path:acct>")
 def api_account(acct):
     if STATE["G"] is None:
-        return jsonify({"error": "No data loaded."}), 400
+        return jsonify({"error": _no_data_message()}), 400
     if acct not in STATE["profiles"]:
         return jsonify({"error": "Unknown account."}), 404
     return jsonify(build_incident_alert(STATE["G"], STATE["profiles"], acct))
@@ -297,7 +325,7 @@ def api_account(acct):
 @app.route("/api/disposition", methods=["POST"])
 def api_disposition():
     if STATE["df"] is None:
-        return jsonify({"error": "No data loaded."}), 400
+        return jsonify({"error": _no_data_message()}), 400
     body = request.get_json(force=True, silent=True) or {}
     acct, decision = body.get("account"), body.get("disposition")
     if acct not in STATE["profiles"] or decision not in ("confirmed_fraud", "false_positive", "pending"):
@@ -313,7 +341,7 @@ def api_disposition():
 @app.route("/api/score", methods=["POST"])
 def api_score():
     if STATE["df"] is None:
-        return jsonify({"error": "No data loaded."}), 400
+        return jsonify({"error": _no_data_message()}), 400
     import realtime
     if STATE.get("_rt_state") is None:
         STATE["_rt_state"] = realtime.build_state(STATE["df"])
@@ -324,7 +352,7 @@ def api_score():
 @app.route("/api/score/batch", methods=["POST"])
 def api_score_batch():
     if STATE["df"] is None:
-        return jsonify({"error": "No data loaded."}), 400
+        return jsonify({"error": _no_data_message()}), 400
     import realtime
     if STATE.get("_rt_state") is None:
         STATE["_rt_state"] = realtime.build_state(STATE["df"])
@@ -344,7 +372,7 @@ def api_ready():
     ready = (STATE.get("df") is not None and STATE.get("report") is not None and
              (os.environ.get("PFA_PRECOMPUTE", "1") != "1" or _PAYLOAD["built_for"] == _PAYLOAD["version"]))
     return (jsonify({"status": "ready" if ready else "not-ready",
-                     "models_loaded": STATE.get("report", {}).get("model", {}).get("enabled", False)}),
+                     "models_loaded": ((STATE.get("report") or {}).get("model") or {}).get("enabled", False)}),
             200 if ready else 503)
 
 

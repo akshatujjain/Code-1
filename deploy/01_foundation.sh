@@ -34,9 +34,20 @@ gcloud kms keys describe "$KMS_KEY" --keyring="$KMS_RING" --location="$REGION" >
   gcloud kms keys create "$KMS_KEY" --keyring="$KMS_RING" --location="$REGION" \
     --purpose=encryption --rotation-period=90d \
     --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)"
-GCS_AGENT="$(gcloud storage service-agent --project="$PROJECT_ID")"   # Cloud Storage must be able to use the key
-gcloud kms keys add-iam-policy-binding "$KMS_KEY" --keyring="$KMS_RING" --location="$REGION" \
-  --member="serviceAccount:$GCS_AGENT" --role="roles/cloudkms.cryptoKeyEncrypterDecrypter" --quiet >/dev/null
+# Cloud Storage must be able to use the key. This command creates Cloud Storage's service agent if the
+# project has none yet and grants it the key. A brand-new agent can take a minute or two before IAM can
+# see it, so retry rather than fail.
+WAIT="${RETRY_WAIT:-20}"
+for attempt in 1 2 3 4 5 6 7 8; do
+  if out="$(gcloud storage service-agent --project="$PROJECT_ID" --authorize-cmek="$KMS_KEY_ID" 2>&1)"; then
+    echo "  Cloud Storage can now use the key"; break
+  fi
+  if [ "$attempt" -eq 8 ]; then
+    echo "  Still failing after 8 attempts. Last error:"; echo "$out" | tail -3
+    echo "  If it says the service agent does not exist, wait a few minutes and re-run this script."; exit 1
+  fi
+  echo "  waiting for Cloud Storage's new service agent to become visible (attempt $attempt of 8)..."; sleep "$WAIT"
+done
 
 echo "== IAP service agent (it must be allowed to invoke the service in step 4)"
 gcloud beta services identity create --service=iap.googleapis.com --project="$PROJECT_ID" >/dev/null
