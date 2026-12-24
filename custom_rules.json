@@ -1,0 +1,275 @@
+{
+  "library": "Accenture Payments Fraud Agent \u2014 declarative rule library",
+  "schema_version": "1.0.0",
+  "notes": "Rules are evaluated against canonical attribute names. Add a rule here to add a detector \u2014 no engine change. Operators and metrics come from a fixed registry in rule_spec.py, so this file cannot execute code.",
+  "rules": [
+    {
+      "id": "R-INV-ESCALATION",
+      "name": "Investment scam \u2014 escalating payments to one new payee",
+      "typology": "investment_scam",
+      "stage": 4,
+      "control_type": "detective",
+      "severity": "high",
+      "points": 45,
+      "enabled": true,
+      "scope": "pair",
+      "when": {
+        "all": [
+          {
+            "field": "value",
+            "op": "gte",
+            "value": 500
+          }
+        ]
+      },
+      "aggregate": {
+        "window_days": 21,
+        "having": [
+          {
+            "metric": "any_true",
+            "arg": "payee_new",
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "metric": "count",
+            "op": "gte",
+            "value": 3
+          },
+          {
+            "metric": "escalation_ratio",
+            "op": "gte",
+            "value": 2.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-ROMANCE-RECUR",
+      "name": "Romance scam \u2014 repeated steady payments to one new payee over a long span",
+      "typology": "romance_scam",
+      "stage": 4,
+      "control_type": "detective",
+      "severity": "high",
+      "points": 40,
+      "enabled": true,
+      "scope": "pair",
+      "when": {},
+      "aggregate": {
+        "window_days": 90,
+        "having": [
+          {
+            "metric": "any_true",
+            "arg": "payee_new",
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "metric": "count",
+            "op": "gte",
+            "value": 4
+          },
+          {
+            "metric": "span_days",
+            "op": "gte",
+            "value": 18
+          },
+          {
+            "metric": "escalation_ratio",
+            "op": "lte",
+            "value": 2.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-STRUCTURING",
+      "name": "Structuring \u2014 repeated amounts just under the reporting threshold",
+      "typology": "structuring",
+      "stage": 3,
+      "control_type": "detective",
+      "severity": "medium",
+      "points": 20,
+      "enabled": true,
+      "scope": "account",
+      "when": {
+        "all": [
+          {
+            "field": "value",
+            "op": "between",
+            "value": [
+              45000,
+              55000
+            ]
+          }
+        ]
+      },
+      "aggregate": {
+        "window_days": 14,
+        "having": [
+          {
+            "metric": "count",
+            "op": "gte",
+            "value": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-DISPERSAL-CONC",
+      "name": "Rapid dispersal \u2014 high fan-out with concentrated onward value",
+      "typology": "rapid_dispersal",
+      "stage": 5,
+      "control_type": "detective",
+      "severity": "high",
+      "points": 30,
+      "enabled": true,
+      "scope": "account",
+      "when": {},
+      "aggregate": {
+        "window_days": 3,
+        "having": [
+          {
+            "metric": "distinct",
+            "arg": "recipient_acct",
+            "op": "gte",
+            "value": 8
+          },
+          {
+            "metric": "sum",
+            "op": "gte",
+            "value": 20000
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-CARD-ATO",
+      "name": "Card takeover \u2014 new device, cross-border, above floor",
+      "typology": "card_takeover",
+      "stage": 2,
+      "control_type": "detective",
+      "severity": "critical",
+      "points": 42,
+      "enabled": true,
+      "scope": "transaction",
+      "when": {
+        "all": [
+          {
+            "field": "channel",
+            "op": "eq",
+            "value": "CARD"
+          },
+          {
+            "field": "device_new",
+            "op": "is_true"
+          },
+          {
+            "field": "cross_border",
+            "op": "is_true"
+          },
+          {
+            "field": "value",
+            "op": "gte",
+            "value": 200
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-OUTLIER-VS-BASELINE",
+      "name": "Out-of-pattern payment \u2014 far above the account's own median",
+      "typology": "app_scam",
+      "stage": 4,
+      "control_type": "detective",
+      "severity": "high",
+      "points": 35,
+      "enabled": true,
+      "scope": "account",
+      "when": {},
+      "aggregate": {
+        "having": [
+          {
+            "metric": "count",
+            "op": "gte",
+            "value": 5
+          },
+          {
+            "metric": "ratio_to_median",
+            "op": "gte",
+            "value": 8.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-HIGHRISK-CORRIDOR",
+      "name": "High-risk corridor \u2014 cross-border value to a flagged destination",
+      "typology": "layering",
+      "stage": 5,
+      "control_type": "detective",
+      "severity": "medium",
+      "points": 18,
+      "enabled": true,
+      "scope": "account",
+      "when": {
+        "all": [
+          {
+            "field": "cross_border",
+            "op": "is_true"
+          },
+          {
+            "field": "country_to",
+            "op": "in",
+            "value": [
+              "IR",
+              "KP",
+              "SY",
+              "RU",
+              "MM"
+            ]
+          }
+        ]
+      },
+      "aggregate": {
+        "window_days": 30,
+        "having": [
+          {
+            "metric": "sum",
+            "op": "gte",
+            "value": 10000
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-COP-MISMATCH",
+      "name": "Consent integrity \u2014 payee verification mismatch then payment proceeds",
+      "typology": "app_scam",
+      "stage": 4,
+      "control_type": "preventive",
+      "severity": "critical",
+      "points": 50,
+      "enabled": true,
+      "scope": "transaction",
+      "when": {
+        "all": [
+          {
+            "field": "cop_result",
+            "op": "in",
+            "value": [
+              "MISMATCH",
+              "NO_MATCH",
+              "CLOSE_MATCH"
+            ]
+          },
+          {
+            "field": "value",
+            "op": "gte",
+            "value": 1000
+          }
+        ]
+      }
+    }
+  ]
+}

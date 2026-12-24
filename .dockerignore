@@ -1,0 +1,39 @@
+# keep the image to the engine, the server and its runtime data
+.git
+**/__pycache__
+**/*.pyc
+node_modules
+deploy/
+*.md
+*.pptx
+*.xlsx
+*.docx
+*.pdf
+*.png
+*.jpg
+# offline single-file builds are large and not used by the server (templates/ is kept)
+*.html
+!templates/index.html
+# build-only scripts
+build_*.py
+build_*.js
+# screenshot and other tooling scripts - the server needs no top-level JavaScript
+*.js
+patch_*.py
+make_flask_template.py
+generate_data.py
+# development helpers and slide data - never used by the running app
+add_agents.py
+make_samples.py
+paysim_gen.py
+sample_upload_gen.py
+sample_upload.csv
+attr_readiness.json
+cap_summary.json
+caps_full.json
+module_lines.json
+# local state - must not be baked into the image
+rule_overrides.json
+entity_store.json
+.env
+.gitignore

@@ -1,0 +1,18 @@
+# Build the image in Cloud Build and push it to Artifact Registry.
+# Run from the repo root:  gcloud builds submit --config=cloudbuild.yaml --substitutions=_TAG=v1 .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build",
+           "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_IMAGE}:${_TAG}",
+           "--label", "app=payments-fraud-agent",
+           "."]
+images:
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_IMAGE}:${_TAG}"
+substitutions:
+  _REGION: europe-west2
+  _REPO: fraud-agent
+  _IMAGE: payments-fraud-agent
+  _TAG: v1
+options:
+  logging: CLOUD_LOGGING_ONLY      # required when building with a dedicated service account
+timeout: 1200s

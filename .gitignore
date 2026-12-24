@@ -1,0 +1,11 @@
+# never commit client data - client extracts belong in the encrypted bucket, not in Git
+extracts/
+client_*.csv
+*.parquet
+# local state written by the app
+rule_overrides.json
+entity_store.json
+# Python
+__pycache__/
+*.pyc
+.venv/
